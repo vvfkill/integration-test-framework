@@ -1,5 +1,10 @@
-.venv/
+# Python
 __pycache__/
-.env
-.pytest_cache/
+*.py[cod]
+*.egg-info/
+
+# macOS
 .DS_Store
+
+# Virtual environment
+.venv/
