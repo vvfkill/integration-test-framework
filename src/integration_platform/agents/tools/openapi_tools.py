@@ -1,14 +1,51 @@
 import json
+import logging
 from pathlib import Path
-from typing import Union
+from time import perf_counter
+from typing import Callable, Union
 
-from integration_platform.parsers.openapi_parser import OpenAPIParseError, parse_openapi_file
+from integration_platform.parsers.openapi_parser import (
+    OpenAPIParseError,
+    parse_openapi_file,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4] #корень проекта
 
 OPENAPI_DIRECTORY = (PROJECT_ROOT / "test_data" / "openapi").resolve()
 
 MAX_FILE_SIZE = 1_000_000
+
+logger = logging.getLogger(__name__)
+
+
+def _run_logged_tool(tool_name: str, file_name: str, operation: Callable[[], str]) -> str:
+    """Выполняет инструмент и записывает его имя, файл, результат и длительность."""
+
+    started_at = perf_counter()
+    logger.info("Вызван инструмент %s для файла %s", tool_name, file_name)
+
+    try:
+        result = operation()
+    except Exception:
+        duration_ms = (perf_counter() - started_at) * 1000
+        logger.exception(
+            "Инструмент %s завершился с исключением для файла %s за %.2f мс",
+            tool_name,
+            file_name,
+            duration_ms,
+        )
+        raise
+
+    duration_ms = (perf_counter() - started_at) * 1000
+    succeeded = not result.startswith("ошибка.")
+    logger.info(
+        "Инструмент %s завершён: успех=%s, файл=%s, длительность=%.2f мс",
+        tool_name,
+        succeeded,
+        file_name,
+        duration_ms,
+    )
+    return result
 
 
 def _resolve_openapi_path(file_name: str) -> Union[Path, str]:
@@ -38,7 +75,7 @@ def _resolve_openapi_path(file_name: str) -> Union[Path, str]:
     return file_path
 
 
-def read_openapi_file(file_name: str) -> str:
+def _read_openapi_file(file_name: str) -> str:
     """
     Читает OpenAPI-документ из разрешённой директории.
 
@@ -61,7 +98,17 @@ def read_openapi_file(file_name: str) -> str:
     )
 
 
-def parse_openapi_specification(file_name: str) -> str:
+def read_openapi_file(file_name: str) -> str:
+    """Читает исходный OpenAPI-файл; применяется для уточнения структуры документа."""
+
+    return _run_logged_tool(
+        "read_openapi_file",
+        file_name,
+        lambda: _read_openapi_file(file_name),
+    )
+
+
+def _parse_openapi_specification(file_name: str) -> str:
     """Проверить и разобрать OpenAPI-файл, вернув структурированные данные в формате JSON.
 
     Args:
@@ -90,3 +137,20 @@ def parse_openapi_specification(file_name: str) -> str:
         return json.dumps(specification, ensure_ascii=False)
     except (TypeError, ValueError) as error:
         return f"ошибка. не удалось преобразовать результат разбора в JSON: {error}"
+
+
+def parse_openapi_specification(file_name: str) -> str:
+    """Разобрать спецификацию OpenAPI в структурированный JSON.
+
+    Args:
+        file_name: Имя YAML- или JSON-файла в директории test_data/openapi.
+
+    Returns:
+        JSON-строку со структурой спецификации либо сообщение об ошибке.
+    """
+
+    return _run_logged_tool(
+        "parse_openapi_specification",
+        file_name,
+        lambda: _parse_openapi_specification(file_name),
+    )

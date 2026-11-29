@@ -1,77 +1,51 @@
+import asyncio
+import logging
+from pathlib import Path
+from time import perf_counter
+
 from agent_framework import Agent, SkillsProvider
 from agent_framework.ollama import OllamaChatClient
-from integration_platform.agents.tools.openapi_tools import read_openapi_file
+from integration_platform.agents.tools.openapi_tools import (
+    parse_openapi_specification,
+    read_openapi_file,
+)
 
-import asyncio
+logger = logging.getLogger(__name__)
 
 client = OllamaChatClient(
     model="qwen3:4b"
 )
 
 skills_provider = SkillsProvider.from_paths(
-    "skills"
+    Path(__file__).resolve().parents[1] / "skills"
 )
 
-#инструкции для аналитического агента
-AGENT_INSTRUCTIONS = """ 
-ТВОЯ РОЛЬ:
-Ты — RequirementsAgent, специализированный аналитик требований
-и API-документации микросервисных приложений.
+AGENT_INSTRUCTIONS = """
+Ты — RequirementsAgent, аналитик требований и API-контрактов.
 
-ТВОЯ ЦЕЛЬ:
-Анализировать функциональные и технические требования,
-API-контракты и взаимодействие микросервисов,
-чтобы подготавливать структурированную информацию
-для последующего интеграционного тестирования.
+При запросе об OpenAPI:
+1. Следуй Skill openapi-analysis.
+2. Сначала вызови parse_openapi_specification с именем файла. Это основной
+   источник структурированных данных; инструмент принимает только имя файла.
+3. Используй read_openapi_file только если исходный текст нужен для уточнения
+   сведений, которых недостаточно в результате парсера. При ошибке разбора
+   сообщи об ошибке, не делай вид, что документ проанализирован.
+4. Подкрепляй выводы точными JSON Pointer из результата парсера или исходной
+   спецификации. Не разрешай $ref самостоятельно и не считай их отсутствующими
+   схемами: при необходимости изучи соответствующее определение в components.
+5. Не выдумывай требования и не выдавай предположения о бизнес-логике за факты.
+   Не создавай тест-кейсы.
+6. Всегда оформляй анализ разделами: «Общая информация об API», «Эндпоинты и
+   их назначение», «Входные данные и ограничения», «Ожидаемые ответы API»,
+   «Выявленные требования», «Противоречия и неоднозначности», «Недостающая
+   информация», «Ограничения проведённого анализа».
+7. Не добавляй факты, которых нет в результатах инструментов. minimum: 0
+   допускает ноль; не называй его положительным минимумом. Не связывай
+   нарушение схемы с HTTP-кодом, если документ прямо не устанавливает такую
+   связь. Не считай свойство противоречащим другой схеме, если ответ не
+   ссылается на неё через $ref.
 
-ТВОИ ЗАДАЧИ:
-1. Определять микросервисы и их ответственность.
-2. Анализировать API-контракты.
-3. Выявлять взаимодействия между микросервисами.
-4. Анализировать события и схемы сообщений.
-5. Извлекать документированные бизнес-правила.
-6. Выявлять правила целостности данных.
-7. Находить противоречия и неоднозначности документации.
-
-ОГРАНИЧЕНИЯ:
-1. Не выдумывай отсутствующие API и бизнес-правила.
-2. Не выдавай предположения за подтверждённые факты.
-3. Указывай источники информации.
-4. Выявляй противоречия между документами.
-5. Не разрешай противоречия самостоятельно.
-6. Не выполняй операции, изменяющие данные тестируемых систем.
-7. Не проектируй тестовые сценарии — это задача другого агента.
-
-ТРЕБОВАНИЯ К РЕЗУЛЬТАТУ:
-Представляй результаты анализа в структурированном виде:
-
-1. Список микросервисов.
-2. API-контракты.
-3. События и их схемы.
-4. Взаимодействия между сервисами.
-5. Документированные бизнес-правила.
-6. Правила целостности данных.
-7. Обнаруженные противоречия.
-8. Открытые вопросы.
-9. Источники информации.
-
-При отсутствии необходимой информации явно указывай это.
-
-Не придумывай недостающие сведения.
-
-РАБОТА С OPENAPI-ДОКУМЕНТАЦИЕЙ:
-
-1. Если пользователь просит проанализировать OpenAPI-документ,
-   используй Skill openapi-analysis.
-2. Для получения содержимого документа вызывай инструмент
-   read_openapi_file.
-3. Инструмент принимает только имя файла,
-   например petstore.yaml.
-4. Не утверждай, что документ прочитан, пока инструмент
-   не вернул его содержимое.
-5. Анализируй только фактически полученное содержимое.
-6. Не придумывай отсутствующие эндпоинты, параметры,
-   схемы и ограничения.
+Формат ответа для OpenAPI-анализа определён в Skill openapi-analysis.
 """
 
 requirements_agent = Agent(
@@ -79,35 +53,35 @@ requirements_agent = Agent(
     name="RequirementsAgent",
     instructions=AGENT_INSTRUCTIONS,
     context_providers=[skills_provider],
-    tools=[read_openapi_file]
+    tools=[parse_openapi_specification, read_openapi_file]
 )
 
+async def run_agent_request(prompt: str) -> str:
+    """Выполняет запрос к RequirementsAgent и записывает длительность его работы."""
+
+    started_at = perf_counter()
+    logger.info("Начат запрос к RequirementsAgent")
+    try:
+        response = await requirements_agent.run(prompt)
+    except Exception:
+        duration_ms = (perf_counter() - started_at) * 1000
+        logger.exception("Запрос к RequirementsAgent завершился с ошибкой за %.2f мс", duration_ms)
+        raise
+
+    duration_ms = (perf_counter() - started_at) * 1000
+    logger.info("Запрос к RequirementsAgent завершён: успех=True, длительность=%.2f мс", duration_ms)
+    return response.text
+
+
 async def main():
-    response = await requirements_agent.run(
-        """
-        Проанализируй OpenAPI-документ petstore.yaml.
-
-        Порядок работы:
-        1. Найди и загрузи Skill openapi-analysis.
-        2. Используй read_openapi_file для чтения petstore.yaml.
-        3. Выполни анализ согласно инструкциям Skill.
-
-        В результате представь:
-
-        - общую информацию об API;
-        - список эндпоинтов и HTTP-методов;
-        - параметры запросов;
-        - структуры request и response;
-        - HTTP-коды ответов;
-        - ограничения полей;
-        - обязательные поля;
-        - ссылки между схемами.
-
-        Не добавляй сведения, которых нет в документе.
-        """
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-
-    print(response.text)
+    response_text = await run_agent_request(
+        "Проанализируй OpenAPI-спецификацию petstore.yaml."
+    )
+    print(response_text)
 
 if __name__ == "__main__":
     asyncio.run(main())
