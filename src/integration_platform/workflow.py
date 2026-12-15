@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from .agents.failure_analysis_agent import Diagnosis
 from .agents.reporting_agent import Report
@@ -77,7 +77,7 @@ class Run(Model):
     plan: Plan | None = None
     eligible: dict[str, str] = Field(default_factory=dict)
     approved: list[str] = Field(default_factory=list)
-    remember: bool = False
+    remember: StrictBool = False
     results: list[ScenarioResult] = Field(default_factory=list)
     diagnostics: list[Diagnosis] | None = None
     report: Report | None = None
@@ -86,7 +86,7 @@ class Run(Model):
 class Approval(Model):
     stage: Stage
     scenario_ids: list[str] = Field(default_factory=list)
-    remember: bool = False
+    remember: StrictBool = False
 
 
 class Conflict(Exception):
