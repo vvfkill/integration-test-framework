@@ -75,3 +75,37 @@ class Workflow(unittest.IsolatedAsyncioTestCase):
         await self.worker.advance(invalid, self.config, {}, set())
         self.assertEqual(invalid.state, State.FAILED)
         self.assertTrue(invalid.errors)
+
+    async def test_persistent_run_and_events(self):
+        import tempfile
+        from pathlib import Path
+
+        from integration_platform.repository import Project, Specification
+        from integration_platform.sqlite_repository import SQLiteRepository
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = SQLiteRepository(Path(folder))
+            project = Project(name="sensitive-project", id="project", config=self.config)
+            store.save_project(project)
+            store.add_specification(
+                Specification(
+                    id="version", project_id=project.id, name="api.yaml", sha256="test", size=1
+                ),
+                self.doc,
+            )
+            run = Run(**self.run_args)
+            store.create_run(run, self.config)
+            self.worker.save = store.save
+            await self.worker.advance(run, self.config, self.doc, set())
+            store.close()
+            self.assertNotIn(b"sensitive-project", (Path(folder) / "platform.sqlite3").read_bytes())
+            store = SQLiteRepository(Path(folder))
+            self.addCleanup(store.close)
+            self.assertEqual(store.run(run.id), run)
+            self.assertEqual(store.events(run.id, run.sequence - 1)[0].type, "waiting_for_approval")
+            stale = store.run(run.id)
+            self.worker.save = store.save
+            self.worker.approve(run, Approval(stage="PLANNING"))
+            with self.assertRaises(Conflict):
+                self.worker.approve(stale, Approval(stage="PLANNING"))
+            self.assertEqual(store.interrupted(), [run])

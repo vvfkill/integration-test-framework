@@ -9,6 +9,7 @@ requires-python = ">=3.11"
 #зависимость - библиотека/пакет, от которого зависит работа проекта
 dependencies = [
     "PyYAML",
+    "cryptography>=43",
     "pydantic>=2.10,<3",
     "jsonschema>=4.20,<5",
     "psycopg[binary]",
