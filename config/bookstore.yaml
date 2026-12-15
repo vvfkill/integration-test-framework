@@ -1,2 +1,6 @@
-#настройка тестируемого приложения (параметры
-#которые фреймворк использует во время тестирования)
+system: Product Service
+environment: local
+services:
+  products: http://127.0.0.1:8000/api
+primary: products
+timeout: 5

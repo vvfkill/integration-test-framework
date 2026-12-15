@@ -1,8 +1,8 @@
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
-from typing import Callable, Union
 
 from integration_platform.parsers.openapi_parser import (
     OpenAPIParseError,
@@ -48,7 +48,7 @@ def _run_logged_tool(tool_name: str, file_name: str, operation: Callable[[], str
     return result
 
 
-def _resolve_openapi_path(file_name: str) -> Union[Path, str]:
+def _resolve_openapi_path(file_name: str) -> Path | str:
     """Проверяет имя OpenAPI-файла и возвращает путь либо сообщение об ошибке."""
 
     if not isinstance(file_name, str):

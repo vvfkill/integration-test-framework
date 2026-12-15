@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
-from typing import Any, Mapping
+from typing import Any
 
 from integration_platform.parsers.openapi_parser import (
     HTTP_METHODS,
@@ -11,10 +12,9 @@ from integration_platform.parsers.openapi_resolver import (
     ReferenceResolution,
     ReferenceResolutionResult,
     append_json_pointer,
-    resolve_openapi_references,
     resolve_json_pointer,
+    resolve_openapi_references,
 )
-
 
 SCHEMA_FACT_KEYS = (
     "type",
@@ -406,6 +406,13 @@ def _resolve_object(
     target, target_pointer, reference = _resolve_reference_value(
         value, source_pointer, resolution
     )
+    # Parameter, RequestBody and Response components may themselves be references.
+    seen = {source_pointer}
+    while isinstance(target, Mapping) and "$ref" in target:
+        if target_pointer in seen:
+            return {}, source_pointer, resolution.references.get(target_pointer)
+        seen.add(target_pointer)
+        target, target_pointer, reference = _resolve_reference_value(target, target_pointer, resolution)
     if reference is not None and reference.status != "resolved":
         return {}, source_pointer, reference
     return _mapping(target), target_pointer, reference
@@ -652,16 +659,26 @@ def _extract_request_body_facts(
     }
 
 
-def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: int = 32) -> dict[str, Any]:
+def extract_contract_facts(
+    document: Mapping[str, Any], *, max_reference_depth: int = 32, include_operations: bool = False
+) -> dict[str, Any]:
     """Извлечь подтверждённые факты контракта из исходного словаря OpenAPI.
 
     Функция использует существующий нормализатор OpenAPI, а ссылки и значения
     ограничений трассирует по исходному документу. Вернувшаяся структура состоит
-    только из стандартных JSON-типов и пригодна для последующей передачи агентам.
+    по умолчанию содержит только JSON-типы. Флаг include_operations добавляет
+    типизированные операции для планировщика и коды ответов в метаданные фактов.
     """
 
-    parsed = parse_openapi_document(document)
     resolution = resolve_openapi_references(document, max_depth=max_reference_depth)
+    resolved_paths = {}
+    for path, item in _mapping(document.get("paths")).items():
+        if "$ref" in _mapping(item):
+            pointer = append_json_pointer("#/paths", path)
+            target, source, _ = _resolve_object(item, pointer, resolution)
+            if target:
+                resolved_paths[path] = (target, source)
+    parsed = parse_openapi_document(document, resolved_paths=resolved_paths)
     version = str(parsed.get("openapi", ""))
     facts: list[dict[str, Any]] = []
     endpoints: list[dict[str, Any]] = []
@@ -731,7 +748,7 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
                 "$endpoint",
                 "path",
                 str(path),
-                operation_source.rsplit("/", 1)[0],
+                append_json_pointer("#/paths", path),
             )
             _add_fact(
                 facts,
@@ -746,7 +763,14 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
 
             parameters = operation.get("parameters", [])
             if isinstance(parameters, list):
+                # A path-level reference can be overridden by an inline parameter.
+                effective = {}
                 for parameter in parameters:
+                    pointer = parameter.get("source", operation_source)
+                    resolved, _, _ = _resolve_object(parameter, pointer, resolution)
+                    key = (resolved.get("in"), resolved.get("name")) if resolved else pointer
+                    effective[key] = parameter
+                for parameter in effective.values():
                     parameter_data = _mapping(parameter)
                     parameter_source = str(parameter_data.get("source", operation_source))
                     _extract_parameter_facts(
@@ -787,6 +811,7 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
                 )
 
             for status_code, response_value in _mapping(operation.get("responses")).items():
+                response_start = len(facts)
                 response_source_value = _mapping(response_value)
                 response_source = str(
                     response_source_value.get(
@@ -853,6 +878,9 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
                     str(status_code),
                     response_source,
                 )
+                if include_operations:
+                    for fact in facts[response_start:]:
+                        fact.setdefault("metadata", {})["status_code"] = str(status_code)
                 responses.append(
                     {
                         "endpoint": str(path),
@@ -874,8 +902,6 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
 
     if "webhooks" in document:
         limitations.append("Объект OpenAPI 3.1 webhooks не преобразуется в факты.")
-    if any("$ref" in _mapping(path_item) for path_item in _mapping(document.get("paths")).values()):
-        limitations.append("Ссылки Path Item обнаруживаются resolver-ом, но операции из них не извлекаются.")
     if any(
         "callbacks" in _mapping(operation)
         for path_item in _mapping(document.get("paths")).values()
@@ -908,7 +934,7 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
         if item.status != "resolved"
     ]
 
-    return {
+    result = {
         "api": api_information,
         "endpoints": endpoints,
         "facts": facts,
@@ -918,3 +944,9 @@ def extract_contract_facts(document: Mapping[str, Any], *, max_reference_depth: 
         "unresolved_references": unresolved_references,
         "analysis_limitations": limitations,
     }
+
+    if include_operations:
+        from .operation_shapes import project_operations
+
+        result["operations"] = project_operations(parsed, resolution)
+    return result

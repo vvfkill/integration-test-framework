@@ -1,0 +1,70 @@
+# Учебные данные для вымышленного стенда. Имена, связи и коды заданы вручную.
+system: Catalog demo
+environment: demo
+primary: catalog
+services:
+  catalog: https://catalog.example.invalid
+  stock: https://stock.example.invalid
+databases:
+  store:
+    reader: catalog_reader
+    dsn_env: IT_CATALOG_READER_DSN
+rules:
+  saved_product:
+    database: store
+    namespace: public
+    table: products
+    filters:
+      id: "${product_id}"
+    check: fields
+    expected:
+      name: "${product_name}"
+    interval: 0.2
+    timeout: 3
+  one_per_id:
+    database: store
+    namespace: public
+    table: products
+    filters:
+      id: "${product_id}"
+    check: unique
+    unique_by: [id]
+operations:
+  GET /products/{product_id}:
+    inputs:
+      path_params: {product_id: 101}
+    response_inputs:
+      "404":
+        path_params: {product_id: 9999}
+    extract:
+      product_id: "#/id"
+      product_name: "#/name"
+    after: [saved_product, one_per_id]
+business_context: "Сверить идентификатор товара между каталогом и сервисом остатков."
+processes:
+  - id: catalog-stock
+    name: Товар в каталоге и на складе
+    description: Проверить идентификатор товара по двум API и имя в базе каталога
+    preconditions: ["В обоих сервисах есть товар с id 101"]
+    priority: high
+    data: {fixture: 101}
+    steps:
+      - kind: http
+        service: catalog
+        method: GET
+        path: /products/{id}
+        path_params: {id: "${fixture}"}
+        expected_status: 200
+        fields: {"#/id": "${fixture}"}
+        extract: {product_id: "#/id", product_name: "#/name"}
+        confidence: VERIFIED
+      - kind: http
+        service: stock
+        method: GET
+        path: /stock
+        query: {product: "${product_id}"}
+        expected_status: 200
+        fields: {"#/product_id": "${product_id}"}
+        confidence: VERIFIED
+      - kind: sql
+        rule: saved_product

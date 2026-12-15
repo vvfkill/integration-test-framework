@@ -8,3 +8,7 @@ __pycache__/
 
 # Virtual environment
 .venv/
+.ruff_cache/
+reports/
+.env
+build/

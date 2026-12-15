@@ -1,87 +1,147 @@
 import asyncio
-import logging
+import json
+import re
 from pathlib import Path
-from time import perf_counter
 
-from agent_framework import Agent, SkillsProvider
-from agent_framework.ollama import OllamaChatClient
-from integration_platform.agents.tools.openapi_tools import (
-    parse_openapi_specification,
-    read_openapi_file,
+from ..models import Requirements
+from ..parsers.contract_facts import extract_contract_facts
+from ..parsers.openapi_parser import (
+    HTTP_METHODS,
+    OpenAPIParseError,
+    load_openapi_document,
 )
+from ..scenarios import validate_path
+from .analysis_validator import AnalysisValidator, technical_requirement
+from .llm import Advisor, qwen
+from .tools.openapi_tools import _resolve_openapi_path
 
-logger = logging.getLogger(__name__)
+SKILL = Path(__file__).resolve().parents[1] / "skills/openapi-analysis/SKILL.md"
 
-client = OllamaChatClient(
-    model="qwen3:4b"
-)
 
-skills_provider = SkillsProvider.from_paths(
-    Path(__file__).resolve().parents[1] / "skills"
-)
+def validate_document(doc):
+    """Check the operation structure before the tolerant parser and the advisor run."""
+    json.dumps(doc, allow_nan=False)
+    if not re.fullmatch(r"3\.[01]\.\d+(?:[-+].+)?", doc["openapi"]):
+        raise OpenAPIParseError("Поддерживаются OpenAPI 3.0 и 3.1")
+    if not all(
+        isinstance(doc["info"][key], str) and doc["info"][key] for key in ("title", "version")
+    ):
+        raise OpenAPIParseError("Требуются название и версия API")
+    for path, path_item in doc["paths"].items():
+        if path.startswith("x-"):
+            continue
+        validate_path(path)
+        for method, op in path_item.items():
+            if method.lower() not in HTTP_METHODS:
+                continue
+            if not isinstance(op, dict) or not op.get("responses"):
+                raise OpenAPIParseError("Не заданы ответы операции")
+            for obj in (path_item, op):
+                if not isinstance(obj.get("parameters", []), list):
+                    raise OpenAPIParseError("Некорректный список параметров")
+                for param in obj.get("parameters", []):
+                    if "$ref" not in param and (
+                        not param.get("name")
+                        or param.get("in") not in ("path", "query", "cookie", "header")
+                    ):
+                        raise OpenAPIParseError("Некорректный параметр")
+            # YAML permits numeric HTTP keys. Normalize before resolving JSON Pointers.
+            responses = {
+                str(k): v for k, v in op["responses"].items() if not str(k).startswith("x-")
+            }
+            for key, resp in responses.items():
+                if (
+                    not re.fullmatch(r"default|[1-5](?:[0-9]{2}|XX)", key)
+                    or not isinstance(resp, dict)
+                    or ("$ref" not in resp and not isinstance(resp.get("description"), str))
+                ):
+                    raise OpenAPIParseError("Некорректный ответ операции")
+            op["responses"] = responses
 
-AGENT_INSTRUCTIONS = """
-Ты — RequirementsAgent, аналитик требований и API-контрактов.
 
-При запросе об OpenAPI:
-1. Следуй Skill openapi-analysis.
-2. Сначала вызови parse_openapi_specification с именем файла. Это основной
-   источник структурированных данных; инструмент принимает только имя файла.
-3. Используй read_openapi_file только если исходный текст нужен для уточнения
-   сведений, которых недостаточно в результате парсера. При ошибке разбора
-   сообщи об ошибке, не делай вид, что документ проанализирован.
-4. Подкрепляй выводы точными JSON Pointer из результата парсера или исходной
-   спецификации. Не разрешай $ref самостоятельно и не считай их отсутствующими
-   схемами: при необходимости изучи соответствующее определение в components.
-5. Не выдумывай требования и не выдавай предположения о бизнес-логике за факты.
-   Не создавай тест-кейсы.
-6. Всегда оформляй анализ разделами: «Общая информация об API», «Эндпоинты и
-   их назначение», «Входные данные и ограничения», «Ожидаемые ответы API»,
-   «Выявленные требования», «Противоречия и неоднозначности», «Недостающая
-   информация», «Ограничения проведённого анализа».
-7. Не добавляй факты, которых нет в результатах инструментов. minimum: 0
-   допускает ноль; не называй его положительным минимумом. Не связывай
-   нарушение схемы с HTTP-кодом, если документ прямо не устанавливает такую
-   связь. Не считай свойство противоречащим другой схеме, если ответ не
-   ссылается на неё через $ref.
+class RequirementsAgent:
+    def __init__(self, advisor: Advisor | None = qwen):
+        self.advisor = advisor
 
-Формат ответа для OpenAPI-анализа определён в Skill openapi-analysis.
-"""
+    async def analyze(self, file_name: str) -> Requirements:
+        path = _resolve_openapi_path(file_name)
+        if isinstance(path, str):
+            raise OpenAPIParseError(path)
+        doc = load_openapi_document(path)
+        try:
+            validate_document(doc)
+            contract = extract_contract_facts(doc, include_operations=True)
+            facts = {r.id: r for r in map(technical_requirement, contract["facts"])}
+            model = Requirements(
+                api=contract["api"],
+                operations=contract["operations"],
+                requirements=list(facts.values()),
+                limitations=contract["analysis_limitations"],
+                incomplete=bool(contract["unresolved_references"]),
+            )
+        except OpenAPIParseError:
+            raise
+        except (AttributeError, TypeError, KeyError, RecursionError, ValueError) as exc:
+            raise OpenAPIParseError("Некорректная структура OpenAPI") from exc
 
-requirements_agent = Agent(
-    client=client,
-    name="RequirementsAgent",
-    instructions=AGENT_INSTRUCTIONS,
-    context_providers=[skills_provider],
-    tools=[parse_openapi_specification, read_openapi_file]
-)
+        for op in model.operations:
+            if op.limitations:
+                model.limitations.extend(op.limitations)
+                model.incomplete = True
+        if any(
+            ref["status"] in ("missing_target", "invalid_reference", "unsupported_reference")
+            for ref in contract["unresolved_references"]
+        ):
+            model.limitations.append("Смысловой анализ пропущен из-за некорректных ссылок")
+            return model
+        if not self.advisor:
+            model.limitations.append("Смысловой анализ отключён")
+            model.incomplete = True
+            return model
+        validator = AnalysisValidator(doc, contract)
+        payload = {
+            "operations": contract["endpoints"],
+            "responses": contract["documented_responses"],
+            "inputs": [
+                f for f in contract["facts"] if f["context"] in ("parameter", "request_body")
+            ],
+        }
+        instructions = SKILL.read_text(encoding="utf-8").split("---", 2)[-1]
+        for attempt in range(2):
+            try:
+                raw = await self.advisor("RequirementsAgent", instructions, payload)
+            except Exception:  # noqa: BLE001 - isolate failures in external callbacks
+                model.limitations.append("Смысловой анализ недоступен")
+                break
+            try:
+                findings = validator.validate(raw)
+            except ValueError:
+                if attempt:
+                    model.limitations.append("Модель дважды вернула некорректный анализ")
+                else:
+                    payload["correction"] = (
+                        "Исправь структуру и удали дубли. Используй только перечисленные поля."
+                    )
+                continue
+            model.requirements.extend(r for r in findings if r.id not in facts)
+            return model
+        model.incomplete = True
+        return model
+
+
+requirements_agent = RequirementsAgent()
+
 
 async def run_agent_request(prompt: str) -> str:
-    """Выполняет запрос к RequirementsAgent и записывает длительность его работы."""
-
-    started_at = perf_counter()
-    logger.info("Начат запрос к RequirementsAgent")
+    """Compatibility entry point for the original single-file prompt."""
+    names = re.findall(r"[\w./-]+\.(?:ya?ml|json)\b", prompt, re.IGNORECASE)
+    if len(names) != 1:
+        return "ошибка. укажите один файл OpenAPI"
     try:
-        response = await requirements_agent.run(prompt)
-    except Exception:
-        duration_ms = (perf_counter() - started_at) * 1000
-        logger.exception("Запрос к RequirementsAgent завершился с ошибкой за %.2f мс", duration_ms)
-        raise
+        return (await requirements_agent.analyze(names[0])).model_dump_json(indent=2)
+    except (OSError, ValueError) as exc:
+        return f"ошибка. {exc}"
 
-    duration_ms = (perf_counter() - started_at) * 1000
-    logger.info("Запрос к RequirementsAgent завершён: успех=True, длительность=%.2f мс", duration_ms)
-    return response.text
-
-
-async def main():
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
-    response_text = await run_agent_request(
-        "Проанализируй OpenAPI-спецификацию petstore.yaml."
-    )
-    print(response_text)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    print(asyncio.run(run_agent_request("Проанализируй petstore.yaml.")))

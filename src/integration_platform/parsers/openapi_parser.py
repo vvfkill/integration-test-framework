@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any
 
 import yaml
-
 
 HTTP_METHODS = {
     "get",
@@ -278,7 +278,11 @@ def _parse_operation(
     return result
 
 
-def parse_openapi_document(document: Mapping[str, Any]) -> dict[str, Any]:
+def parse_openapi_document(
+    document: Mapping[str, Any],
+    *,
+    resolved_paths: Mapping[str, tuple[Mapping[str, Any], str]] | None = None,
+) -> dict[str, Any]:
     """Преобразовать документ OpenAPI 3.x в структурированный словарь с предсказуемой формой.
 
     Функция не разрешает значения $ref. Ссылки сохраняются в результате вместе
@@ -309,6 +313,8 @@ def parse_openapi_document(document: Mapping[str, Any]) -> dict[str, Any]:
     for path, path_item_value in paths.items():
         path_item = _mapping(path_item_value)
         path_source = _pointer("paths", path)
+        if resolved_paths and path in resolved_paths:
+            path_item, path_source = resolved_paths[path]
         path_parameters = _parse_parameters(
             path_item.get("parameters"), _child_pointer(path_source, "parameters")
         )
