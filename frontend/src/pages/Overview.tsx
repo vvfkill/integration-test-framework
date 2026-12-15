@@ -1,3 +1,4 @@
+import { NewRun } from '@/components/NewRun'
 import { useQueries } from '@tanstack/react-query'
 import { FolderKanban, PlayCircle, CheckCircle2, CircleX, Ban, Activity } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -31,7 +32,7 @@ export function Overview() {
   return (
     <>
       <Heading title="Обзор" subtitle="Сводка интеграционного тестирования по всем проектам">
-        {projects.length > 0 && <ProjectButton />}
+        {projects.length > 0 && <NewRun />}
       </Heading>
       <div className="metrics">
         {metrics.map(([label, value, Icon, tone]) => (

@@ -786,3 +786,168 @@
     }
   }
 }
+@layer components {
+  .option {
+    display: flex;
+    gap: 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+    border: 1px solid #e0e5ef;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+  .option + .option {
+    margin-top: 8px;
+  }
+  .option:has(:checked) {
+    background: #f5f7ff;
+    border-color: #98a3ef;
+  }
+  .option input {
+    margin-top: 3px;
+  }
+  .option small {
+    display: block;
+  }
+  .progress {
+    display: flex;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 510;
+    color: #687791;
+  }
+  .progress li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    white-space: nowrap;
+    flex: 1;
+  }
+  .progress li:last-child {
+    flex: 0;
+  }
+  .progress li:not(:last-child):after {
+    content: '';
+    height: 2px;
+    flex: 1;
+    background: #e6eaf1;
+    border-radius: 5px;
+    margin-left: 4px;
+  }
+  .progress li.done:after {
+    background: #b4dbce;
+  }
+  .progress b {
+    border-radius: 50%;
+    width: 29px;
+    height: 29px;
+    font-size: 13px;
+    font-weight: 550;
+    display: grid;
+    place-items: center;
+    background: #f0f3f8;
+    color: #687791;
+  }
+  .progress .current {
+    color: #394aca;
+    font-weight: 620;
+  }
+  .progress .current b {
+    background: #4659d7;
+    color: white;
+    box-shadow: 0 0 0 4px #eef1ff;
+  }
+  .progress .done b {
+    background: #e2f5ee;
+    color: #138060;
+  }
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 20px;
+  }
+  .tabs > div {
+    display: flex;
+    gap: 18px;
+    overflow: auto;
+    max-width: 100%;
+  }
+  .tabs button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 540;
+    border-bottom: 2px solid transparent;
+    padding: 16px 2px;
+    color: #64738a;
+  }
+  .tabs button[aria-pressed='true'] {
+    color: var(--color-primary);
+    border-color: var(--color-primary);
+  }
+  .log {
+    max-height: 450px;
+  }
+  .log td,
+  .log th {
+    padding: 11px 15px;
+    min-width: 0;
+  }
+  .log th {
+    position: sticky;
+    top: 0;
+  }
+  .log td:nth-child(3) {
+    white-space: nowrap;
+  }
+  .log td:nth-child(5) {
+    min-width: 160px;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .pair pre {
+    margin-top: 6px;
+  }
+  @media (max-width: 1100px) {
+    .progress {
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .progress li {
+      flex: auto;
+    }
+    .progress li:after {
+      display: none;
+    }
+  }
+  @media (max-width: 650px) {
+    .progress {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .progress li {
+      font-size: 13px;
+    }
+    .progress b {
+      width: 24px;
+      height: 24px;
+    }
+    .tabs {
+      padding: 0 14px;
+    }
+    .tabs > span {
+      padding-bottom: 10px;
+    }
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

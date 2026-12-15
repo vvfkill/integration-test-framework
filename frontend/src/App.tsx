@@ -22,6 +22,7 @@ import { cache } from '@/lib/api'
 import { short, date } from '@/lib/utils'
 import { Projects, ProjectPage } from '@/pages/Projects'
 import { AnalysisPage, ScenariosPage } from '@/pages/Analysis'
+import { Runs, RunPage } from '@/pages/Runs'
 import { Overview } from '@/pages/Overview'
 
 const nav = [
@@ -172,6 +173,8 @@ export function App() {
             </div>
           )}
           <Routes>
+            <Route path="/runs" element={<Runs />} />
+            <Route path="/runs/:id" element={<RunPage />} />
             <Route path="/requirements" element={<AnalysisPage />} />
             <Route path="/scenarios" element={<ScenariosPage />} />
             <Route path="/projects" element={<Projects />} />

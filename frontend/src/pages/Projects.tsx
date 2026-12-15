@@ -1,3 +1,4 @@
+import { NewRun } from '@/components/NewRun'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -256,6 +257,7 @@ export function ProjectPage() {
         }
       >
         <ProjectButton project={p} />
+        {!!specs.data?.length && <NewRun />}
       </Heading>
       <section className="panel">
         <div className="pad stack">
