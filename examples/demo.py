@@ -1,4 +1,4 @@
-"""Run an isolated demonstration. One response deliberately violates the API contract."""
+"""Изолированная демонстрация с одним намеренным нарушением контракта."""
 
 import asyncio
 from datetime import UTC, datetime

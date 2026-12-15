@@ -1,4 +1,4 @@
-"""Named, read-only templates. No SQL or identifiers are accepted from the model."""
+"""Именованные шаблоны чтения без передачи SQL и идентификаторов от модели."""
 
 import asyncio
 import os

@@ -1,4 +1,4 @@
-"""Only textual, advisory calls. The model has no tools or access to run configuration."""
+"""Модель формирует только рекомендации и не получает инструментов выполнения."""
 
 import asyncio
 import json

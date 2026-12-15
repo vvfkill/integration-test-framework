@@ -1,4 +1,4 @@
-"""Common serializable contracts. No framework or transport objects cross this boundary."""
+"""Общие сериализуемые модели без объектов транспорта и агентного фреймворка."""
 
 import hashlib
 import json

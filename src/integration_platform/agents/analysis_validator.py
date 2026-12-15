@@ -77,7 +77,7 @@ class AnalysisValidator:
                     if f["constraint"] == claim.constraint
                     and f["source_pointer"] == item.source_pointer
                 ]
-                # Only the canonical fact can be verified, never its free-form paraphrase.
+                # Проверяем только канонический факт, без произвольного пересказа.
                 confirmed = next(
                     (
                         f

@@ -406,7 +406,7 @@ def _resolve_object(
     target, target_pointer, reference = _resolve_reference_value(
         value, source_pointer, resolution
     )
-    # Parameter, RequestBody and Response components may themselves be references.
+    # Компоненты Parameter, RequestBody и Response могут сами быть ссылками.
     seen = {source_pointer}
     while isinstance(target, Mapping) and "$ref" in target:
         if target_pointer in seen:
@@ -665,7 +665,7 @@ def extract_contract_facts(
     """Извлечь подтверждённые факты контракта из исходного словаря OpenAPI.
 
     Функция использует существующий нормализатор OpenAPI, а ссылки и значения
-    ограничений трассирует по исходному документу. Вернувшаяся структура состоит
+    ограничений трассирует по исходному документу. Возвращаемая структура
     по умолчанию содержит только JSON-типы. Флаг include_operations добавляет
     типизированные операции для планировщика и коды ответов в метаданные фактов.
     """
@@ -763,7 +763,7 @@ def extract_contract_facts(
 
             parameters = operation.get("parameters", [])
             if isinstance(parameters, list):
-                # A path-level reference can be overridden by an inline parameter.
+                # Параметр операции может переопределять ссылку уровня пути.
                 effective = {}
                 for parameter in parameters:
                     pointer = parameter.get("source", operation_source)

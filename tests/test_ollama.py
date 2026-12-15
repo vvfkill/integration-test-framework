@@ -1,4 +1,4 @@
-"""Optional smoke test against the local model, using only repository fixtures."""
+"""Проверка локальной модели на данных из репозитория."""
 
 import os
 import unittest

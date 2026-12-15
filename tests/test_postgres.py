@@ -1,4 +1,4 @@
-"""Opt-in integration test. Only a temporary cluster on a private Unix socket is used."""
+"""Интеграционный тест на временном кластере с приватным сокетом Unix."""
 
 import asyncio
 import os

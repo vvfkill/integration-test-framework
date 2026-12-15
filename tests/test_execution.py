@@ -275,3 +275,15 @@ class Execution(unittest.IsolatedAsyncioTestCase):
             result = await executor.execute(case(http(method="POST"), SQLStep(rule="check")))
         self.assertEqual(result.status, Status.BLOCKED)
         self.assertEqual(result.steps[0].category, Category.CONFIG)
+
+    async def test_response_limits_and_secrets(self):
+        async def handler(request):
+            return httpx.Response(200, json={"message": "Bearer opaque", "api_key": "opaque"})
+
+        executor = Executor(settings(), transport=httpx.MockTransport(handler))
+        result = await executor.execute(case(http()))
+        self.assertNotIn("opaque", result.model_dump_json())
+        executor.transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, content=b"x" * 2_000_001)
+        )
+        self.assertEqual((await executor.execute(case(http()))).status, Status.ERROR)

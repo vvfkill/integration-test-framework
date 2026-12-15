@@ -19,7 +19,7 @@ SKILL = Path(__file__).resolve().parents[1] / "skills/openapi-analysis/SKILL.md"
 
 
 def validate_document(doc):
-    """Check the operation structure before the tolerant parser and the advisor run."""
+    """Проверить структуру операций до нормализации и вызова модели."""
     json.dumps(doc, allow_nan=False)
     if not re.fullmatch(r"3\.[01]\.\d+(?:[-+].+)?", doc["openapi"]):
         raise OpenAPIParseError("Поддерживаются OpenAPI 3.0 и 3.1")
@@ -45,7 +45,7 @@ def validate_document(doc):
                         or param.get("in") not in ("path", "query", "cookie", "header")
                     ):
                         raise OpenAPIParseError("Некорректный параметр")
-            # YAML permits numeric HTTP keys. Normalize before resolving JSON Pointers.
+            # Приводим числовые коды из YAML к строкам до разбора указателей.
             responses = {
                 str(k): v for k, v in op["responses"].items() if not str(k).startswith("x-")
             }
@@ -67,7 +67,10 @@ class RequirementsAgent:
         path = _resolve_openapi_path(file_name)
         if isinstance(path, str):
             raise OpenAPIParseError(path)
-        doc = load_openapi_document(path)
+        return await self.analyze_document(load_openapi_document(path))
+
+    async def analyze_document(self, doc: dict) -> Requirements:
+        """Построить требования из документа CLI или уже загруженной спецификации."""
         try:
             validate_document(doc)
             contract = extract_contract_facts(doc, include_operations=True)
@@ -110,7 +113,7 @@ class RequirementsAgent:
         for attempt in range(2):
             try:
                 raw = await self.advisor("RequirementsAgent", instructions, payload)
-            except Exception:  # noqa: BLE001 - isolate failures in external callbacks
+            except Exception:  # noqa: BLE001 - изолируем сбои внешних обработчиков
                 model.limitations.append("Смысловой анализ недоступен")
                 break
             try:
@@ -133,14 +136,14 @@ requirements_agent = RequirementsAgent()
 
 
 async def run_agent_request(prompt: str) -> str:
-    """Compatibility entry point for the original single-file prompt."""
+    """Сохранить поддержку исходного запроса с именем одного файла."""
     names = re.findall(r"[\w./-]+\.(?:ya?ml|json)\b", prompt, re.IGNORECASE)
     if len(names) != 1:
         return "ошибка. укажите один файл OpenAPI"
     try:
         return (await requirements_agent.analyze(names[0])).model_dump_json(indent=2)
-    except (OSError, ValueError) as exc:
-        return f"ошибка. {exc}"
+    except (OSError, ValueError):
+        return "ошибка. проверьте доступность и формат файла OpenAPI"
 
 
 if __name__ == "__main__":

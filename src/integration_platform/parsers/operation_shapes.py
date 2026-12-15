@@ -1,4 +1,4 @@
-"""Project operation schemas using the same normalized document and reference index as facts."""
+"""Извлечение схем операций с повторным использованием индекса ссылок и нормализованного документа."""
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
@@ -40,7 +40,7 @@ SUPPORTED = {
 
 
 class UnsupportedShape(Exception):
-    """The contract is valid, but automatic execution would omit a constraint."""
+    """При автоматическом выполнении потерялось бы ограничение контракта."""
 
 
 def project_operations(parsed, resolution):

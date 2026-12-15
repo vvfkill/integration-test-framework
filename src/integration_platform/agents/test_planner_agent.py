@@ -1,4 +1,4 @@
-"""Generate executable cases from the contract and keep unknown expectations as drafts."""
+"""Планирование по контракту с сохранением черновиков для уточнения."""
 
 import re
 from copy import deepcopy
@@ -287,6 +287,6 @@ class TestPlannerAgent:
                         1 <= n <= len(processes[p.process]) for n in p.order
                     ):
                         plan.suggestions.append(f"{p.process} {p.order} · {p.rationale}")
-            except Exception:  # noqa: BLE001 - isolate failures in external callbacks
+            except Exception:  # noqa: BLE001 - изолируем сбои внешних обработчиков
                 plan.limitations.append("Рекомендации планировщика недоступны")
         return plan

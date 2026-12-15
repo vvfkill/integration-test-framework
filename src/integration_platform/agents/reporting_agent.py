@@ -9,6 +9,7 @@ from pathlib import Path
 from ..config import Settings
 from ..models import Model, Requirements, ScenarioResult, Status, Text
 from ..scenarios import Plan
+from ..security import redact
 from .failure_analysis_agent import Diagnosis, FailureAnalysisAgent
 from .llm import Advisor, qwen
 
@@ -167,7 +168,7 @@ class Report(Model):
 
 
 def exercised(assertion, step):
-    """Do not count schema checks on missing properties or empty array items."""
+    """Исключить из покрытия отсутствующие поля и элементы пустых массивов."""
     if assertion is None:
         return step.status == Status.PASSED
     if assertion.context != "response" or assertion.constraint == "status_code":
@@ -252,6 +253,6 @@ class ReportingAgent:
                     schema=Commentary,
                 )
                 report.explanation = Commentary.model_validate_json(raw).explanation
-            except Exception:  # noqa: BLE001 - isolate failures in external callbacks
+            except Exception:  # noqa: BLE001 - изолируем сбои внешних обработчиков
                 report.limitations.append("Комментарий модели недоступен")
-        return report
+        return Report.model_validate(redact(report.model_dump(mode="json")))

@@ -1,5 +1,6 @@
-"""A deterministic execution tool. No language model participates in dispatch or verdicts."""
+"""Детерминированное выполнение шагов и проверок без участия модели."""
 
+import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from time import perf_counter
@@ -12,20 +13,26 @@ from ..config import Settings
 from ..models import Category, Confidence, ScenarioResult, Status, StepResult
 from ..parsers.openapi_resolver import resolve_json_pointer
 from ..scenarios import Inputs, Scenario, SQLStep, substitute, validate_path
+from ..security import redact
 from .data_integrity_agent import DataIntegrityAgent
 
 Hook = Callable[[dict], Awaitable[None]]
-SENSITIVE = re.compile(
-    r"password|passwd|secret|token|authorization|cookie|api.?key|credential|dsn", re.IGNORECASE
-)
 
 
-def redact(value):
-    if isinstance(value, dict):
-        return {k: "[скрыто]" if SENSITIVE.search(k) else redact(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [redact(v) for v in value]
-    return value
+async def send_request(client, method, url, inputs, timeout):
+    """Ограничиваем общее время и объём распакованного ответа даже при непрерывной передаче."""
+    async with (
+        asyncio.timeout(timeout),
+        client.stream(
+            method, url, params=inputs.query, headers=inputs.headers, json=inputs.body
+        ) as response,
+    ):
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            if len(body) + len(chunk) > 2_000_000:
+                raise httpx.RequestError("Превышен размер ответа")
+            body.extend(chunk)
+        return httpx.Response(response.status_code, content=bytes(body))
 
 
 def request_inputs(step, variables):
@@ -37,12 +44,19 @@ def request_inputs(step, variables):
 def url_for(config, step, inputs):
     path = step.path
     for name, value in inputs.path_params.items():
+        if value is None or isinstance(value, (dict, list)):
+            raise ValueError("Нужен скалярный параметр пути")
         segment = str(value)
         if not segment or segment in (".", "..") or re.search(r"[/\\%?#\x00-\x1f]", segment):
             raise ValueError("Небезопасный параметр пути")
         path = path.replace("{" + name + "}", quote(segment, safe=""))
     validate_path(step.path)
-    return config.services[step.service].rstrip("/") + path
+    base = config.services[step.service].rstrip("/")
+    target = httpx.URL(base + path)
+    origin = httpx.URL(base)
+    if (target.scheme, target.host, target.port) != (origin.scheme, origin.host, origin.port):
+        raise ValueError("Адрес выходит за границы сервиса")
+    return target
 
 
 def check_response(step, response, variables, result):
@@ -151,11 +165,9 @@ class Executor:
                 inputs = request_inputs(step, variables)
                 url = url_for(self.config, step, inputs)
                 result.expected = {"status": step.expected_status}
-                response = await client.request(
-                    step.method, url, params=inputs.query, headers=inputs.headers, json=inputs.body
-                )
+                response = await send_request(client, step.method, url, inputs, self.config.timeout)
                 check_response(step, response, variables, result)
-            except httpx.TimeoutException:
+            except (httpx.TimeoutException, TimeoutError):
                 result.category = Category.INFRA
                 result.message = "Тайм-аут HTTP"
             except (httpx.InvalidURL, httpx.LocalProtocolError):
@@ -211,8 +223,9 @@ class Executor:
             began = perf_counter()
             result = StepResult(step=index, operation=f"{phase} {name}", status=Status.PASSED)
             try:
-                await self.hooks[name](variables)
-            except Exception:  # noqa: BLE001 - isolate failures in external callbacks
+                async with asyncio.timeout(self.config.timeout):
+                    await self.hooks[name](variables)
+            except Exception:  # noqa: BLE001 - изолируем сбои внешних обработчиков
                 result.status = Status.ERROR
                 result.category = Category.SCENARIO
                 result.message = "Ошибка разрешённой функции"
