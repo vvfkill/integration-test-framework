@@ -4,6 +4,9 @@ import { api } from '@/lib/api'
 import { useWorkspace } from '@/lib/workspace'
 import { terminal } from '@/lib/types'
 import { Heading, Empty, Failure } from '@/components/common'
+import { ProjectButton } from './Projects'
+import { RunTable } from '@/components/RunTable'
+import { Link } from 'react-router-dom'
 export function Overview() {
   const { projects, runs } = useWorkspace()
   const available = runs.filter((r) => r.artifacts.json)
@@ -27,7 +30,9 @@ export function Overview() {
   ] as const
   return (
     <>
-      <Heading title="Обзор" subtitle="Сводка интеграционного тестирования по всем проектам" />
+      <Heading title="Обзор" subtitle="Сводка интеграционного тестирования по всем проектам">
+        {projects.length > 0 && <ProjectButton />}
+      </Heading>
       <div className="metrics">
         {metrics.map(([label, value, Icon, tone]) => (
           <div key={label} className="metric panel">
@@ -40,12 +45,61 @@ export function Overview() {
         ))}
       </div>
       <Failure error={reports.find((q) => q.error)?.error ?? null} />
+      {!projects.length ? (
+        <section className="panel kickoff">
+          <div>
+            <h2>Начните с первого проекта</h2>
+            <p className="muted mt-2 mb-5">
+              Выберите окружение, загрузите спецификацию OpenAPI и подтвердите сценарии для проверки.
+            </p>
+            <ProjectButton />
+          </div>
+          <svg viewBox="0 0 310 160" fill="none" aria-hidden="true">
+            <defs>
+              <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse">
+                <circle cx="6" cy="6" r="1.1" fill="#c6cef7" />
+              </pattern>
+            </defs>
+            <rect width="310" height="160" fill="url(#dots)" />
+            <path stroke="#8999eb" strokeWidth="2" strokeDasharray="4 4" d="M66 51h86v60h99" />
+            <g strokeWidth="1.5" stroke="#a8b5ed" fill="#fff">
+              <rect x="28" y="25" width="67" height="55" rx="10" />
+              <rect x="118" y="51" width="70" height="59" rx="11" fill="#e1e6ff" />
+              <rect x="214" y="83" width="65" height="55" rx="10" />
+            </g>
+            <path
+              stroke="#5263d9"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="m55 44-9 8 9 8m12-16 9 8-9 8m-3-20-6 24m78 7 17-9 17 9-17 9zM136 79l17 9 17-9m-34 8 17 9 17-9"
+            />
+            <circle cx="247" cy="110" r="14" fill="#4556d8" />
+            <path
+              d="m240 110 5 5 9-10"
+              stroke="white"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </section>
+      ) : (
+        <section className="panel">
+          <div className="panel-title">
+            <h2>Активные запуски</h2>
+            <span className="counter">{active.length}</span>
+          </div>
+          {!active.length && <Empty title="Нет активных запусков" icon={Activity} />}
+          {active.length > 0 && <RunTable runs={active} />}
+        </section>
+      )}
       <section className="panel">
-        <div className="panel-title">
-          <h2>Активные запуски</h2>
-          <span className="counter">{active.length}</span>
+        <div className="panel-title justify-between">
+          <h2>Последние запуски</h2>
+          {!!runs.length && <Link to="/runs">Все запуски</Link>}
         </div>
-        {!active.length && <Empty title="Нет активных запусков" icon={Activity} />}
+        <RunTable runs={runs.slice(0, 5)} />
       </section>
     </>
   )
