@@ -21,6 +21,7 @@ import { contextURL, useWorkspace } from '@/lib/workspace'
 import { cache } from '@/lib/api'
 import { short, date } from '@/lib/utils'
 import { Projects, ProjectPage } from '@/pages/Projects'
+import { AnalysisPage, ScenariosPage } from '@/pages/Analysis'
 import { Overview } from '@/pages/Overview'
 
 const nav = [
@@ -171,6 +172,8 @@ export function App() {
             </div>
           )}
           <Routes>
+            <Route path="/requirements" element={<AnalysisPage />} />
+            <Route path="/scenarios" element={<ScenariosPage />} />
             <Route path="/projects" element={<Projects />} />
             <Route path="/projects/:id" element={<ProjectPage />} />
             <Route path="/" element={<Overview />} />
