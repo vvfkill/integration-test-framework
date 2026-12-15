@@ -1,3 +1,6 @@
+import { Reports } from '@/pages/Reports'
+import { Agents } from '@/pages/Agents'
+import { Integrity } from '@/pages/Integrity'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -173,6 +176,9 @@ export function App() {
             </div>
           )}
           <Routes>
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/agents" element={<Agents />} />
+            <Route path="/integrity" element={<Integrity />} />
             <Route path="/runs" element={<Runs />} />
             <Route path="/runs/:id" element={<RunPage />} />
             <Route path="/requirements" element={<AnalysisPage />} />

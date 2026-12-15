@@ -1,10 +1,11 @@
+import { Summary } from '@/components/Summary'
 import { NewRun } from '@/components/NewRun'
 import { useQueries } from '@tanstack/react-query'
 import { FolderKanban, PlayCircle, CheckCircle2, CircleX, Ban, Activity } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useWorkspace } from '@/lib/workspace'
 import { terminal } from '@/lib/types'
-import { Heading, Empty, Failure } from '@/components/common'
+import { Heading, Failure } from '@/components/common'
 import { ProjectButton } from './Projects'
 import { RunTable } from '@/components/RunTable'
 import { Link } from 'react-router-dom'
@@ -46,6 +47,18 @@ export function Overview() {
         ))}
       </div>
       <Failure error={reports.find((q) => q.error)?.error ?? null} />
+      {reports[0]?.data && (
+        <div className="stack gap-3">
+          <h2>
+            Последний отчёт{' '}
+            <small>
+              {' '}
+              · {reports[0].data.system} · {reports[0].data.environment}
+            </small>
+          </h2>
+          <Summary overview run={available[0]} report={reports[0].data} />
+        </div>
+      )}
       {!projects.length ? (
         <section className="panel kickoff">
           <div>
@@ -91,7 +104,12 @@ export function Overview() {
             <h2>Активные запуски</h2>
             <span className="counter">{active.length}</span>
           </div>
-          {!active.length && <Empty title="Нет активных запусков" icon={Activity} />}
+          {!active.length && (
+            <div className="actions muted px-5 pb-5">
+              <Activity size={17} />
+              Нет активных запусков
+            </div>
+          )}
           {active.length > 0 && <RunTable runs={active} />}
         </section>
       )}
