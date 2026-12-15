@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useMatch, useSearchParams } from 'react-router-dom'
-import { api } from './api'
+import { Link, useMatch, useSearchParams } from 'react-router-dom'
+import { api, cache } from './api'
 import { terminal, type Health, type Project, type Run } from './types'
 import { Failure, Loading } from '@/components/common'
 type Workspace = {
@@ -57,11 +57,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={value}>
       {error ? (
-        <Failure error={error.error} retry={() => void error.refetch()} />
+        <section className="panel recovery stack pad">
+          <img width="40" height="40" src="/mark.svg" alt="" />
+          <h1>Не удалось загрузить данные</h1>
+          <p>
+            Проверьте, запущен ли локальный сервер на 127.0.0.1:8080. После восстановления связи обновите
+            данные.
+          </p>
+          <Failure error={error.error} retry={() => void cache.invalidateQueries()} />
+        </section>
       ) : pending ? (
         <Loading />
       ) : (pid && !project) || (rid && !run) ? (
-        <Failure error={new Error('Проект или запуск не найден. Проверьте ссылку.')} />
+        <section className="panel recovery stack pad">
+          <h1>Проект или запуск не найден</h1>
+          <p>Проверьте ссылку и выбранный проект.</p>
+          <Link to="/">Вернуться к обзору</Link>
+        </section>
       ) : (
         children
       )}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Braces, ClipboardCheck, ShieldAlert, FileSearch, Play, SquareTerminal } from 'lucide-react'
-import { api, cache, updateRun } from '@/lib/api'
+import { ApiError, api, cache, updateRun } from '@/lib/api'
 import { contextURL, runURL } from '@/lib/workspace'
 import { short } from '@/lib/utils'
 import type { Approval, Plan, Run, Scenario, Requirement } from '@/lib/types'
@@ -13,6 +13,7 @@ import { RunContext } from '@/components/RunContext'
 function useApprove(run: Run) {
   const navigate = useNavigate()
   return useMutation({
+    mutationKey: ['transition', run.id],
     mutationFn: (approval: Approval) => api.approve(run.id, approval),
     onSuccess(data) {
       updateRun(data)
@@ -82,7 +83,9 @@ export function RequirementsPanel({ run }: { run: Run }) {
           </Button>
         )}
       </Heading>
-      <Failure error={approve.error} />
+      <Failure
+        error={approve.error instanceof ApiError && approve.error.status === 409 ? null : approve.error}
+      />
       {raw ? (
         <Json value={data} />
       ) : (
@@ -195,6 +198,12 @@ export function RequirementsPanel({ run }: { run: Run }) {
                           </small>
                           <div className="my-1 font-medium">{r.description}</div>
                           <code className="muted">{r.source_pointer}</code>
+                          {r.assertion && (
+                            <details className="mt-1 text-sm">
+                              <summary>Условие проверки</summary>
+                              <Json value={r.assertion} />
+                            </details>
+                          )}
                           {r.limitations.map((l) => (
                             <p key={l}>
                               <small>{l}</small>
@@ -313,7 +322,11 @@ function PlanView({ run, plan }: { run: Run; plan: Plan }) {
               Отдельного API для отзыва разрешений пока нет. Согласие не истекает автоматически.
             </div>
           )}
-          <Failure error={approve.error} />
+          <Failure
+            error={
+              approve.error instanceof ApiError && approve.error.status === 409 ? null : approve.error
+            }
+          />
         </div>
       )}
       <section className="panel">

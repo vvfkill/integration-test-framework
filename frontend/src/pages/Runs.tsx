@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Check, Square, Clock3, Radio, LoaderCircle, ClipboardList } from 'lucide-react'
-import { api, cache, updateRun } from '@/lib/api'
+import { ApiError, api, cache, updateRun } from '@/lib/api'
 import { useEvents } from '@/lib/events'
 import { contextURL, useWorkspace } from '@/lib/workspace'
 import { date, short, ms } from '@/lib/utils'
@@ -68,9 +68,13 @@ export function Runs() {
 function Cancel({ run }: { run: Run }) {
   const [open, setOpen] = useState(false)
   const cancel = useMutation({
+    mutationKey: ['transition', run.id],
     mutationFn: () => api.cancel(run.id),
     onSuccess: updateRun,
-    onError: () => void cache.invalidateQueries({ queryKey: ['run', run.id] }),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409) setOpen(false)
+      void cache.invalidateQueries({ queryKey: ['run', run.id] })
+    },
   })
   return (
     <>
@@ -81,7 +85,9 @@ function Cancel({ run }: { run: Run }) {
       {open && (
         <Modal title="Отменить запуск?" onClose={() => setOpen(false)}>
           <p>Обработка будет остановлена. Запросы, уже принятые сервисом, могут изменить данные.</p>
-          <Failure error={cancel.error} />
+          <Failure
+            error={cancel.error instanceof ApiError && cancel.error.status === 409 ? null : cancel.error}
+          />
           <div className="actions justify-end">
             <Button variant="outline" onClick={() => setOpen(false)}>
               Продолжить работу

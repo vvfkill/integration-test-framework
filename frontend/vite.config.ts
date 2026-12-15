@@ -25,6 +25,15 @@ const proxy: Record<string, ProxyOptions> = {
     changeOrigin: true,
     followRedirects: false,
     configure(server) {
+      // При возобновлении потока очередь может быть пустой до следующего подтверждения.
+      // Отправляем заголовки сразу после того, как прокси скопирует их из ответа FastAPI.
+      server.on('proxyRes', (response, _req, res) => {
+        if (response.headers['content-type']?.startsWith('text/event-stream')) {
+          queueMicrotask(() => {
+            if (!res.headersSent && !res.destroyed) res.flushHeaders()
+          })
+        }
+      })
       server.on('proxyReq', (request, req) => {
         if (req.headers.origin) request.setHeader('Origin', target)
       })

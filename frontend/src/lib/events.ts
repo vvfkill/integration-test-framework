@@ -79,11 +79,13 @@ export function useEvents(run: Run) {
       const stream = api.stream(id, last())
       source = stream
       stream.onopen = () => {
+        if (stopped || stream !== source) return
         setConnection('SSE подключён')
         setError(null)
       }
       const receive = (e: Event) => {
         // FastAPI использует имя error и для события этапа, и для сетевого разрыва EventSource.
+        if (stopped || stream !== source) return
         if (!(e instanceof MessageEvent)) {
           fallback()
           return

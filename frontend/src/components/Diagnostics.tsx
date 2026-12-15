@@ -18,7 +18,7 @@ export function Diagnostics({ items }: { items: Diagnosis[] }) {
         <code>{d.evidence}</code>
       </div>
       <p>{d.observation}</p>
-      <p className="muted">{d.hypotheses.join(' · ')}</p>
+      {!!d.hypotheses.length && <p className="muted">Возможные причины · {d.hypotheses.join(' · ')}</p>}
       <p>
         <strong>Рекомендация</strong> · {d.recommendation}
       </p>

@@ -636,7 +636,7 @@
     border-top: 1px solid #e8ecf3;
     vertical-align: middle;
     overflow-wrap: anywhere;
-    min-width: 105px;
+    min-width: 135px;
   }
   th {
     background: #f9fafd;
@@ -646,6 +646,14 @@
     white-space: nowrap;
     min-width: max-content;
     padding-block: 11px;
+  }
+  td a code {
+    white-space: nowrap;
+  }
+  .recovery {
+    max-width: 570px;
+    margin: 12vh auto;
+    width: calc(100% - 32px);
   }
   tbody tr:hover {
     background: #f9fbff;

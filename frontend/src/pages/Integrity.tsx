@@ -11,7 +11,7 @@ import { Diagnostics } from '@/components/Diagnostics'
 
 function Checks({ run }: { run: Run }) {
   const results = useQuery({
-    queryKey: ['results', run.id],
+    queryKey: ['results', run.id, run.result_count],
     queryFn: () => api.results(run.id),
     refetchInterval: terminal(run) ? false : 3000,
     staleTime: 0,

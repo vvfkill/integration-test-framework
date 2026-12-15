@@ -32,7 +32,10 @@ export function Overview() {
   ] as const
   return (
     <>
-      <Heading title="Обзор" subtitle="Сводка интеграционного тестирования по всем проектам">
+      <Heading
+        title="Обзор"
+        subtitle="Все проекты и запуски · Итоги сценариев по всем доступным отчётам"
+      >
         {projects.length > 0 && <NewRun />}
       </Heading>
       <div className="metrics">

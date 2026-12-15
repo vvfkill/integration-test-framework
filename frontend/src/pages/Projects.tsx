@@ -56,6 +56,7 @@ export function ProjectButton({ project }: { project?: Project }) {
             onSubmit={(e) => {
               e.preventDefault()
               const form = new FormData(e.currentTarget)
+              if (save.isPending) return
               save.mutate({
                 name: String(form.get('name')).trim(),
                 environment: String(form.get('environment')),
