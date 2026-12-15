@@ -202,6 +202,8 @@ class ReportingAgent:
         results: list[ScenarioResult],
         started_at: datetime,
         duration_ms: float,
+        *,
+        diagnostics: list[Diagnosis] | None = None,
     ) -> Report:
         if [r.id for r in results] != [s.id for s in plan.scenarios]:
             raise ValueError("Результаты не соответствуют плану")
@@ -218,7 +220,8 @@ class ReportingAgent:
                     if exercised(a, step):
                         covered.add(key)
         counts = Counter(r.status for r in results)
-        diagnostics = FailureAnalysisAgent().analyze(plan, model, results)
+        if diagnostics is None:
+            diagnostics = FailureAnalysisAgent().analyze(plan, model, results)
         report = Report(
             system=config.system,
             environment=config.environment,
